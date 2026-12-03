@@ -38,6 +38,13 @@ variable "vpc_base_cidr" {
   default     = "10.0.0.0/16"
 }
 
+/* Secrets */
+
+variable "secrets_manager_arn" {
+  description = "ARN of the Secrets Manager secret (a JSON object) read in secrets.tf"
+  type        = string
+}
+
 # Secrets should be kept outside of this variable
 variable "environment_variables" {
   description = "Environment variable defaults (all uppercase)"
@@ -51,7 +58,6 @@ variable "environment_variables" {
     ENVIRONMENT      = "production"
     DB_HOST          = "localhost"
     DB_PORT          = "5432"
-    API_KEY          = "default_key"
     LOG_LEVEL        = "info"
     PORT             = "8080"
   }
