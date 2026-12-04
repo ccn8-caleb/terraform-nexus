@@ -6,21 +6,20 @@
     </picture>
   </a>
 </p>
-<p align="center">Terraform Nexus: reusable, tested Terraform modules for AWS (Azure next), released with version tags you pin.</p>
+<p align="center">Terraform Nexus: the concatn8 projects' reference Terraform. Tested modules, and the environments built from them, that you pin by commit.</p>
 <p align="center">
-  <a href="CHANGELOG.md"><img alt="Version" src="https://img.shields.io/github/v/tag/ccn8-caleb/terraform-nexus?label=version&sort=semver"></a>
   <a href="https://github.com/ccn8-caleb/terraform-nexus/actions/workflows/check.yml"><img alt="Checks" src="https://github.com/ccn8-caleb/terraform-nexus/actions/workflows/check.yml/badge.svg?branch=master"></a>
 </p>
-<p align="center"><b><a href="modules/aws/README.md">AWS modules</a></b> · <a href="CHANGELOG.md">Changelog</a> · <a href="https://github.com/ccn8-caleb/terraform-nexus/issues">Report a problem</a></p>
+<p align="center"><b><a href="modules/aws/README.md">AWS modules</a></b> · <a href="environments/bh-e2e/README.md">Environments</a> · <a href="https://github.com/ccn8-caleb/terraform-nexus/issues">Report a problem</a></p>
 
 | | |
 | --- | --- |
-| **Version** | The newest tag (badge above). 0.x is alpha: inputs and outputs may change between releases |
-| **Tests** | Every module has plan-only tests with mock providers, run in CI. Real-cloud runs happen in [build-helpers' end-to-end tests](https://github.com/ccn8-caleb/build-helpers/blob/master/docs/guides/reference-environments.md), which use these modules |
-| **Use** | `source = "git::https://github.com/ccn8-caleb/terraform-nexus.git//modules/aws/<module>?ref=v<version>"` |
+| **Status** | Alpha: inputs and outputs may change. No versions or tags; pin a commit |
+| **Tests** | Every module and environment has plan-only tests with mock providers, run in CI. Real-cloud runs happen in [build-helpers' end-to-end tests](https://github.com/ccn8-caleb/build-helpers/blob/master/docs/guides/reference-environments.md), which run `environments/bh-e2e` |
+| **Use** | `source = "git::https://github.com/ccn8-caleb/terraform-nexus.git//modules/aws/<module>?ref=<commit>"` |
 | **Requires** | Terraform 1.9 or later; AWS provider 6.0 or later |
 
-**Contents:** [Using the modules](#using-the-modules) · [Developing](#developing) ([Checks](#checks) · [Adding a module](#adding-a-module) · [Versions and releases](#versions-and-releases)) · [Older examples](#older-examples) · [Credits and licence](#credits-and-licence)
+**Contents:** [Using the modules](#using-the-modules) · [Environments](#environments) · [Developing](#developing) ([Checks](#checks) · [Adding a module](#adding-a-module) · [Branches and changes](#branches-and-changes)) · [Older examples](#older-examples) · [Credits and licence](#credits-and-licence)
 
 ---
 
@@ -33,16 +32,16 @@
 | [`aws/eks`](modules/aws/eks/README.md) | An EKS cluster with access entries and one node group |
 | [`aws/github-oidc-role`](modules/aws/github-oidc-role/README.md) | An IAM role GitHub Actions assumes without stored keys |
 
-Pin a tag with `?ref=`, so a new release only reaches you when you move the pin:
+Pin a commit with `?ref=`, so a change only reaches you when you move the pin:
 
 ```hcl
 module "network" {
-  source = "git::https://github.com/ccn8-caleb/terraform-nexus.git//modules/aws/network-public?ref=v0.1.0"
+  source = "git::https://github.com/ccn8-caleb/terraform-nexus.git//modules/aws/network-public?ref=<commit>"
   name   = "demo"
 }
 
 module "ecs" {
-  source     = "git::https://github.com/ccn8-caleb/terraform-nexus.git//modules/aws/ecs-fargate?ref=v0.1.0"
+  source     = "git::https://github.com/ccn8-caleb/terraform-nexus.git//modules/aws/ecs-fargate?ref=<commit>"
   name       = "demo"
   vpc_id     = module.network.vpc_id
   subnet_ids = module.network.subnet_ids
@@ -51,17 +50,25 @@ module "ecs" {
 }
 ```
 
-Tags come from your provider's `default_tags`: see [AWS modules](modules/aws/README.md).
-The [changelog](CHANGELOG.md) says what changed in each release, including anything that breaks
-existing callers.
+Tags come from your provider's `default_tags`: see [AWS modules](modules/aws/README.md). Before
+moving a pin, read the commits since your old one: they say what changed, including anything
+that breaks callers.
+
+## Environments
+
+Complete root configurations built from the modules, applied as they are.
+
+| Environment | What it is |
+| --- | --- |
+| [`environments/bh-e2e`](environments/bh-e2e/README.md) | The AWS and Azure environments build-helpers' end-to-end tests deploy to (ECS, EKS, Container Apps, AKS), and the one-time GitHub OIDC identities its workflow signs in with |
 
 ---
 
 ## Developing
 
 Plain Terraform, checked with [bh](https://github.com/ccn8-caleb/build-helpers)'s Terraform
-helpers. Why the modules live here and how projects use them:
-[decision 001](docs/decisions/001-nexus-owns-shared-terraform-modules.md).
+helpers. This repository holds Terraform only: anything that deploys, releases or cleans up lives
+in build-helpers. Why: [decision 001](docs/decisions/001-nexus-holds-the-reference-terraform.md).
 
 ### Checks
 
@@ -70,9 +77,10 @@ go install github.com/ccn8-caleb/build-helpers/cmd/bh@latest
 make check
 ```
 
-`make check` parses the change files, then runs `terraform fmt`, `init -backend=false` and
-`validate` in every module, and every module's `terraform test`. The tests are plan-only with mock
-providers, so they need no cloud account. CI runs the same on every push and pull request.
+`make check` runs `terraform fmt`, `init -backend=false` and `validate` in every directory under
+`modules/` and `environments/`, and every `tests/` folder's `terraform test`. The tests are
+plan-only with mock providers, so they need no cloud account. CI runs the same on every push and
+pull request.
 
 ### Adding a module
 
@@ -82,13 +90,11 @@ description, input checks that would otherwise fail late in the cloud are `valid
 and the tests cover their rejections. Renaming a resource needs a `moved` block, or callers'
 next apply replaces it.
 
-### Versions and releases
+### Branches and changes
 
-The version is in [`VERSION`](VERSION). Branches go `feature/*` → `development` (checked) →
-`master` (released). Every pull request into `development` adds a change file under
-[`changes/`](changes/README.md). Opening the pull request from `development` into `master`
-prepares the release: the version bump and the [changelog](CHANGELOG.md) entry are written from
-the change files. Merging it tags `v<VERSION>`. Nobody edits the version or tags by hand.
+Branches go `feature/*` → `development` → `master`, checked the same way at each step. There
+are no versions, changelog or tags: callers pin a commit, and the commit message says what
+changed for them.
 
 ---
 

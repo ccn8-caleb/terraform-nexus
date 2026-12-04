@@ -1,28 +1,26 @@
-# Checks for the modules under modules/. CI runs `make check`.
+# Checks for modules/ and environments/. CI runs `make check`.
 # Needs terraform and bh (go install github.com/ccn8-caleb/build-helpers/cmd/bh@latest).
-# Only modules/ is checked: the older terraform-aws, terraform-az and
-# terraform-gcp folders are kept as they were and don't validate.
+# The older terraform-aws, terraform-az and terraform-gcp folders are kept as
+# they were and aren't checked: they don't validate.
 
 BH ?= bh
 TERRAFORM ?= terraform
-MODULES := $(sort $(dir $(wildcard modules/*/*/versions.tf)))
+CHECKED := modules environments
 
-.PHONY: check fmt validate test changes
+.PHONY: check fmt validate test
 
-check: changes fmt validate test
-
-# Change files in changes/ parse.
-changes:
-	$(BH) changelog check
+check: fmt validate test
 
 fmt:
-	$(BH) terraform fmt-check modules
+	@set -e; for d in $(CHECKED); do $(BH) terraform fmt-check $$d; done
 
-# init -backend=false and validate in every module.
+# init -backend=false and validate in every directory with .tf files.
 validate:
-	$(BH) terraform validate-all modules
+	@set -e; for d in $(CHECKED); do $(BH) terraform validate-all $$d; done
 
-# Each module's own tests (tests/*.tftest.hcl), plan-only with mock providers:
-# no cloud access needed.
+# Every directory's own tests (tests/*.tftest.hcl): plan-only with mock
+# providers, so no cloud access is needed. Runs after validate, which
+# initialises each directory.
 test: validate
-	@set -e; for m in $(MODULES); do echo "== $$m"; $(TERRAFORM) -chdir=$$m test -no-color; done
+	@set -e; for t in $$(find $(CHECKED) -path '*/.terraform' -prune -o -type d -name tests -print | sort); do \
+	  d=$$(dirname $$t); echo "== $$d"; $(TERRAFORM) -chdir=$$d test -no-color; done

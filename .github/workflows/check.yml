@@ -1,9 +1,9 @@
-# Checks the modules on every push and pull request, and tags releases.
-# Branches: feature branches → development (checked) → master (released:
-# every push to master is tagged v<VERSION>, which callers pin modules to).
-# The release itself is prepared by release.yml on the development → master
-# pull request.
-name: Check and tag release
+# Checks the Terraform on every push and pull request: terraform fmt,
+# validate and each directory's tests (mock providers, no cloud access).
+# Nothing here deploys or releases: callers pin a commit of this repository,
+# and deploying is build-helpers' job.
+# Branches: feature branches → development → master, checked the same way.
+name: Check
 
 on:
   push:
@@ -12,14 +12,8 @@ on:
     branches: ["master", "development"]
   workflow_dispatch:
 
-# Read-only by default. Only the tag job can write (tags).
 permissions:
   contents: read
-
-env:
-  # bh runs the checks and prepares releases. v0.1.11 is the first that
-  # reads a plain VERSION file.
-  BH_VERSION: v0.1.11
 
 jobs:
   check:
@@ -27,50 +21,16 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-        with:
-          fetch-depth: 0 # the change-file check compares with the base branch
       - name: Setup Go
         uses: actions/setup-go@v7
         with:
           go-version: stable
+      # bh's Terraform helpers run the checks.
       - name: Install bh
-        run: go install "github.com/ccn8-caleb/build-helpers/cmd/bh@${BH_VERSION}"
+        run: go install github.com/ccn8-caleb/build-helpers/cmd/bh@v0.1.10
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@v3
         with:
           terraform_wrapper: false
-      # Every pull request into development adds a change file to changes/
-      # (changes/README.md), unless it has the "no changelog" label.
-      - name: Require a change file
-        if: github.base_ref == 'development' && !contains(github.event.pull_request.labels.*.name, 'no changelog')
-        run: bh changelog check --base "origin/${{ github.base_ref }}"
-      # Change files parse, terraform fmt, validate and each module's tests
-      # (mock providers, no cloud access).
-      - name: Check the modules
+      - name: Check
         run: make check
-      # Every push to master is a release, so it needs a version that hasn't
-      # been released yet. Pull requests into master get this check from
-      # release.yml, after it has prepared the version.
-      - name: Check the version is a new release
-        if: github.ref == 'refs/heads/master'
-        run: tools/release-tag.sh check "${{ github.sha }}"
-
-  # Tag the release, so ?ref=v<VERSION> pins exactly what was released.
-  # Re-running is safe: an existing tag on this commit is left alone.
-  tag:
-    needs: check
-    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
-    concurrency:
-      group: release-tag
-      cancel-in-progress: false
-    permissions:
-      contents: write
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-      - name: Tag the release
-        env:
-          GIT_COMMITTER_NAME: github-actions[bot]
-          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
-        run: tools/release-tag.sh create "$GITHUB_SHA"
